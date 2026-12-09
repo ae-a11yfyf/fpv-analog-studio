@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+.pytest_cache/
+.coverage
+tools/ffmpeg/
+tools/tesseract/
+tools/rife/
+assets/fonts/*.ttf
