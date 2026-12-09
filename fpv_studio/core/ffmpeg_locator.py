@@ -33,6 +33,12 @@ class FfmpegInfo:
     source: str
     filters: frozenset[str]
     encoders: frozenset[str]
+    input_options: frozenset[str] = frozenset()
+
+    def supports_input_option(self, name: str) -> bool:
+        """Les options évoluent selon les versions : ex. -thread_queue_size est devenue
+        « output-only » dans les builds FFmpeg master fin 2026."""
+        return name in self.input_options
 
     def has_filter(self, name: str) -> bool:
         return name in self.filters
@@ -76,6 +82,22 @@ def parse_encoder_names(output: str) -> frozenset[str]:
     return frozenset(names)
 
 
+def parse_input_options(help_text: str) -> frozenset[str]:
+    """Options applicables à une entrée, d'après les sections de `ffmpeg -h long`
+    (« Per-file options (input and output) », « … (input-only) »…)."""
+    names: set[str] = set()
+    accepts_input = False
+    for line in help_text.splitlines():
+        header = re.match(r"^[A-Z][^-].*options.*:\s*$", line)
+        if header:
+            accepts_input = "input" in line.lower()
+            continue
+        option = re.match(r"^-(\w+)", line)
+        if option and accepts_input:
+            names.add(option.group(1))
+    return frozenset(names)
+
+
 def _ffprobe_next_to(ffmpeg: str) -> str | None:
     probe = Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.lower().endswith(".exe") else "ffprobe")
     if probe.exists():
@@ -90,6 +112,7 @@ def probe_ffmpeg(path: str, source: str) -> FfmpegInfo | None:
         version = run_hidden([path, "-hide_banner", "-version"], timeout=10).stdout.splitlines()
         filters = run_hidden([path, "-hide_banner", "-filters"], timeout=10).stdout
         encoders = run_hidden([path, "-hide_banner", "-encoders"], timeout=10).stdout
+        long_help = run_hidden([path, "-hide_banner", "-h", "long"], timeout=10)
     except (OSError, subprocess.SubprocessError) as exc:
         log.warning("FFmpeg inutilisable (%s) : %s", path, exc)
         return None
@@ -100,6 +123,7 @@ def probe_ffmpeg(path: str, source: str) -> FfmpegInfo | None:
         source=source,
         filters=parse_filter_names(filters),
         encoders=parse_encoder_names(encoders),
+        input_options=parse_input_options(long_help.stdout + long_help.stderr),
     )
 
 

@@ -1,5 +1,7 @@
 # Construit dist\FPVAnalogStudio\FPVAnalogStudio.exe (PyInstaller, mode dossier) et y copie tools\.
-# Usage : powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
+# Puis cree les raccourcis "FPV Analog Studio" sur le Bureau et dans le Menu Demarrer.
+# Usage : powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1 [-NoShortcuts]
+param([switch]$NoShortcuts)
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $root
@@ -23,6 +25,15 @@ foreach ($tool in @("ffmpeg", "tesseract", "rife")) {
         Write-Host "  + tools\$tool"
     }
 }
+$exe = "dist\FPVAnalogStudio\FPVAnalogStudio.exe"
+if (-not (Test-Path $exe)) { throw "Executable introuvable apres compilation : $exe" }
+if ($NoShortcuts) {
+    Write-Host "Raccourcis ignores (-NoShortcuts)."
+} else {
+    Write-Host "Creation des raccourcis Bureau + Menu Demarrer ..."
+    & (Join-Path $PSScriptRoot "create_shortcuts.ps1") -Target $exe
+}
+
 Write-Host ""
-Write-Host "Termine : dist\FPVAnalogStudio\FPVAnalogStudio.exe"
+Write-Host "Termine : $exe"
 Write-Host "Distribuez le dossier dist\FPVAnalogStudio complet (zip)."

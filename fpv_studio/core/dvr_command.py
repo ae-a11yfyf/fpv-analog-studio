@@ -20,6 +20,8 @@ class RecordSpec:
     bitrate_kbps: int = 8000
     encoder: str = "libx264"
     audio_device: str | None = None
+    # -thread_queue_size n'est passé à l'entrée audio que si le FFmpeg installé l'accepte en entrée.
+    input_thread_queue: bool = False
 
 
 def _video_codec_args(spec: RecordSpec) -> list[str]:
@@ -44,16 +46,17 @@ def _video_filter(spec: RecordSpec) -> str:
 
 
 def build_record_command(spec: RecordSpec) -> list[str]:
-    cmd = [
-        spec.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-thread_queue_size", "512",
-        "-f", "rawvideo", "-pix_fmt", "bgr24",
-        "-s", f"{spec.width}x{spec.height}", "-framerate", str(spec.fps),
-        "-i", "pipe:0",
-    ]
+    """Ordre strict : options globales → [options d'entrée vidéo, -i pipe:0]
+    → [options d'entrée audio, -i audio=…] → options de sortie → fichier."""
+    cmd = [spec.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    # Entrée 0 : images brutes sur stdin (pas de -thread_queue_size : inutile sur un pipe
+    # et refusé en entrée par les FFmpeg récents).
+    cmd += ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{spec.width}x{spec.height}",
+            "-framerate", str(spec.fps), "-i", "pipe:0"]
     if spec.audio_device:
-        cmd += ["-f", "dshow", "-thread_queue_size", "1024", "-audio_buffer_size", "50",
-                "-i", f"audio={spec.audio_device}"]
+        # Entrée 1 : capture audio DirectShow, toutes ses options AVANT son -i.
+        queue = ["-thread_queue_size", "1024"] if spec.input_thread_queue else []
+        cmd += ["-f", "dshow", *queue, "-audio_buffer_size", "50", "-i", f"audio={spec.audio_device}"]
     cmd += ["-map", "0:v:0", "-vf", _video_filter(spec), *_video_codec_args(spec)]
     if spec.audio_device:
         # -shortest : l'entrée audio dshow ne se termine jamais d'elle-même ; FFmpeg doit

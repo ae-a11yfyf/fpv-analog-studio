@@ -13,6 +13,9 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1     # venv + dépenda
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # -> dist\FPVAnalogStudio\FPVAnalogStudio.exe
 ```
 
+`build_exe.ps1` crée aussi les raccourcis « FPV Analog Studio » sur le Bureau et dans le Menu Démarrer
+(option `-NoShortcuts` pour s'en passer ; `scripts\create_shortcuts.ps1` les recrée seuls).
+
 Optionnel : `winget install UB-Mannheim.TesseractOCR` (Option A — OCR batterie) et
 `rife-ncnn-vulkan` dans `tools\rife\` (interpolation IA). Sans matériel, choisissez la source
 **« Mire de test »** : image animée avec OSD tension, porte rouge périodique et rafales de neige.

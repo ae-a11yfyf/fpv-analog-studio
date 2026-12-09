@@ -163,6 +163,7 @@ class LiveController(QObject):
             resolution=dvr.resolution, aspect=self._settings.live.aspect,
             bitrate_kbps=dvr.bitrate_kbps, encoder=dvr.encoder,
             audio_device=dvr.audio_device if dvr.record_audio and dvr.audio_device else None,
+            input_thread_queue=bool(self._ffmpeg and self._ffmpeg.supports_input_option("thread_queue_size")),
         )
         raw = None
         if dvr.dual_stream:
