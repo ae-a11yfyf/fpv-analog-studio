@@ -1,11 +1,50 @@
+# --- Environnements et caches Python ---
 .venv/
+venv/
 __pycache__/
 *.pyc
-build/
-dist/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
-tools/ffmpeg/
-tools/tesseract/
-tools/rife/
+htmlcov/
+
+# --- Build PyInstaller ---
+dist/
+build/
+*.spec
+# fpv_studio.spec est une SOURCE du projet (recette de build) : il doit rester versionné.
+!fpv_studio.spec
+FPVAnalogStudio-Windows.zip
+*.zip
+
+# --- Binaires lourds téléchargés par scripts/setup.ps1 ---
+# (ffmpeg, rife-ncnn-vulkan, realesrgan-ncnn-vulkan, tesseract)
+tools/
+
+# --- Polices téléchargées par scripts/get_fonts.ps1 ---
 assets/fonts/*.ttf
+
+# --- Données et vidéos personnelles ---
+recordings/
+exports/
+output/
+data/
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.m4v
+*.png.tmp
+
+# --- Secrets ---
+.env
+.env*
+
+# --- Fichiers temporaires et système ---
+*.tmp
+*.log
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini

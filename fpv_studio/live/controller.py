@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
-from ..config import AppSettings, DvrSettings, OcrSettings, RaceSettings
+from ..config import AppSettings, DvrSettings
 from ..core.devices import Device, enumerate_audio_devices, enumerate_video_devices
 from ..core.dvr_command import RecordSpec
 from ..core.ffmpeg_locator import FfmpegInfo
@@ -145,9 +145,6 @@ class LiveController(QObject):
             self.message.emit("error", str(exc))
             return False
 
-    def stop_recording(self) -> None:
-        self._recorder.stop()
-
     def _build_plan(self, dvr: DvrSettings) -> RecordingPlan:
         packet = self.peek_latest()
         if packet is not None:
@@ -203,10 +200,6 @@ class LiveController(QObject):
         self._sync_consumers()
         return True
 
-    def update_ocr(self, ocr: OcrSettings) -> None:
-        if self._ocr:
-            self._ocr.update_settings(ocr)
-
     def _on_voltage_alert(self, alert: AlertEvent) -> None:
         self.voltage_alert.emit(alert)
         if self._settings.ocr.voice_alert:
@@ -224,10 +217,6 @@ class LiveController(QObject):
             self._race.stop()
             self._race = None
         self._sync_consumers()
-
-    def update_race(self, race: RaceSettings) -> None:
-        if self._race:
-            self._race.update_settings(race)
 
     def reset_race(self) -> None:
         if self._race:

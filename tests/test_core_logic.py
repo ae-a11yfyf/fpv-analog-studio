@@ -10,8 +10,18 @@ import pytest
 
 from fpv_studio.config import AppSettings, SettingsStore, settings_from_dict
 from fpv_studio.core.color_tracker import ColorTarget, color_coverage, sample_hsv
-from fpv_studio.core.lap_timer import GateDetector, LapTimer, format_lap_time, spoken_lap_time
-from fpv_studio.core.signal_detector import SignalState, SignalTracker, classify_signal, measure_signal
+from fpv_studio.core.lap_timer import (
+    GateDetector,
+    LapTimer,
+    format_lap_time,
+    spoken_lap_time,
+)
+from fpv_studio.core.signal_detector import (
+    SignalState,
+    SignalTracker,
+    classify_signal,
+    measure_signal,
+)
 from fpv_studio.core.voltage_monitor import VoltageMonitor, infer_cells, parse_voltage
 
 

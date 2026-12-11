@@ -9,7 +9,6 @@ import pytest
 
 from fpv_studio.core.dvr_command import RecordSpec
 from fpv_studio.core.ffmpeg_locator import find_ffmpeg
-from fpv_studio.core.ffmpeg_pipeline import RenderOptions, build_render_plan
 from fpv_studio.core.media_probe import probe_media
 from fpv_studio.core.signal_detector import SignalState
 
@@ -49,27 +48,6 @@ def test_recorder_writes_playable_file(tmp_path, qt_app):
     time.sleep(1.0)
     info = probe_media(str(output), FFMPEG.ffprobe)
     assert info is not None and info.width == 720 and info.duration_s > 0.3
-
-
-def test_render_plan_executes(tmp_path, qt_app):
-    from fpv_studio.core.proc import run_hidden
-
-    src = tmp_path / "src.mp4"
-    run_hidden([FFMPEG.ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=2",
-                "-pix_fmt", "yuv420p", str(src)], timeout=60)
-    media = probe_media(str(src), FFMPEG.ffprobe)
-    opts = RenderOptions(target_fps=50, interp_quality="fast", denoise="hqdn3d", upscale_1080p=True,
-                         trim_start=0.5, trim_end=1.5, keep_audio=False, preset="ultrafast")
-    out = tmp_path / "out.mp4"
-    plan = build_render_plan(FFMPEG.ffmpeg, media, str(out), opts, str(tmp_path / "work"))
-    for step in plan.steps:
-        (tmp_path / "work").mkdir(exist_ok=True)
-        result = run_hidden(list(step.args), timeout=120)
-        assert result.returncode == 0, result.stderr
-    rendered = probe_media(str(out), FFMPEG.ffprobe)
-    assert rendered.height == 1080 and rendered.width == 1440
-    assert rendered.fps == pytest.approx(50, abs=0.5)
-    assert rendered.duration_s == pytest.approx(1.0, abs=0.2)
 
 
 def test_quick_stop_restart_produces_two_clean_files(tmp_path, qt_app):

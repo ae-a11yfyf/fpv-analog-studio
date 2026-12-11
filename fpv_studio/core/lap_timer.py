@@ -35,10 +35,6 @@ class GateDetector:
         self._inside = False
         self._hits = 0
 
-    @property
-    def inside(self) -> bool:
-        return self._inside
-
     def update(self, coverage: float) -> bool:
         """Renvoie True à l'instant où la porte vient d'être franchie."""
         if not self._inside:

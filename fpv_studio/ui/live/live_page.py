@@ -11,8 +11,8 @@ from ...config import AppSettings
 from ...core.color_tracker import sample_hsv
 from ...core.devices import Device
 from ...core.ffmpeg_locator import FfmpegInfo
-from ...core.lap_timer import GateEvent, format_lap_time
 from ...core.ffmpeg_progress import format_duration
+from ...core.lap_timer import GateEvent, format_lap_time
 from ...core.voltage_monitor import AlertEvent, VoltageReading
 from ...live.capture_worker import CaptureStats
 from ...live.controller import LiveController
@@ -34,7 +34,6 @@ class LivePage(QWidget):
         self._controller = controller
         self._stats: CaptureStats | None = None
         self._voltage: VoltageReading | None = None
-        self._immersive = False
 
         root = QHBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
@@ -197,7 +196,6 @@ class LivePage(QWidget):
 
     # ------------------------------------------------------------------ plein écran
     def set_immersive(self, immersive: bool) -> None:
-        self._immersive = immersive
         self.side.setVisible(not immersive)
         self.dvr_bar.setVisible(not immersive)
         margin = 0 if immersive else 14

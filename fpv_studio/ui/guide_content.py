@@ -52,24 +52,27 @@ RACE = _steps([
 ])
 
 STUDIO = _steps([
-    ("Choisir la bonne cadence",
-     "Un DVR analogique contient 25 images réelles/s (50 trames). <b>60 FPS</b> donne un rendu fluide naturel ; "
-     "<b>120 FPS</b> est idéal pour un <b>ralenti 0.5x</b> lisse (sortie à 60 images utiles)."),
-    ("Limiter les artefacts sur les mouvements rapides",
-     "Les flips et rolls FPV dépassent la zone de recherche de l'estimateur : utilisez « <b>Qualité max</b> » "
-     "(recherche 64 px, AOBMC). Baissez le <b>seuil de coupure</b> (5–6) pour que l'interpolation se désactive "
-     "sur les mouvements violents et les glitchs au lieu de produire des « déformations »."),
-    ("Toujours restaurer avant d'interpoler",
-     "Le pipeline désentrelace et débruite <b>avant</b> l'interpolation : la neige analogique trompe "
-     "l'estimation de mouvement. Gardez <b>mpdecimate</b> actif : il supprime les images dupliquées par la clé "
-     "pour que les images générées soient correctement réparties dans le temps."),
+    ("Laisser l'analyse décider",
+     "Avant chaque rendu, le Studio analyse votre découpe : <b>entrelacement réel</b> (idet), <b>bruit</b>, "
+     "<b>exposition</b>, <b>dominante couleur</b>, <b>niveau de détail</b> et <b>mouvement</b>. Un vol propre "
+     "en extérieur ne reçoit <b>aucun débruitage</b> (herbe et feuillage intacts) ; un vol sombre reçoit un "
+     "débruitage temporel léger limité à la chrominance et aux ombres. Le diagnostic s'affiche avant le rendu."),
+    ("Choisir le profil",
+     "<b>Master Pro</b> : netteté chirurgicale à FPS natif, aucun flou. <b>Fluidité IA</b> : même image + "
+     "RIFE 60/120 FPS. <b>Extrême</b> : ajoute la super-résolution Real-ESRGAN pour les vidéos très "
+     "dégradées. Le curseur <b>Subtil → Cinéma</b> dose l'ensemble (50 = naturel, recommandé)."),
+    ("Pourquoi plus de ghosting",
+     "L'interpolation par mélange (minterpolate) a été supprimée. <b>RIFE</b> estime le mouvement réel par IA "
+     "sur GPU (Vulkan, sans CUDA) et <b>scdet</b> détecte chaque changement de plan ou parasite analogique : "
+     "les images qui tomberaient « à cheval » sont remplacées par l'original le plus proche, jamais mélangées."),
+    ("Super-résolution sans effet plastique",
+     "Real-ESRGAN reconstruit les textures, puis son résultat est <b>fusionné avec un upscale Lanczos</b> "
+     "(55 à 85 % selon l'intensité) : textures fines retrouvées, sans aspect peinture. La netteté finale "
+     "utilise <b>CAS</b> (Contrast Adaptive Sharpening), sans halos blancs."),
     ("Découper avant de rendre",
-     "Placez les marqueurs <b>[ Début</b> / <b>Fin ]</b> sur la frise : l'interpolation est coûteuse "
-     "(≈ 0.3–1x temps réel en 576p sur un CPU 8 cœurs), ne rendez que les meilleurs passages."),
-    ("RIFE (optionnel)",
-     "Copiez <code>rife-ncnn-vulkan.exe</code> et son dossier de modèles <code>rife-v4.x</code> dans "
-     "<code>tools/rife/</code> : le moteur « RIFE IA » apparaît. Résultat supérieur sur les mouvements "
-     "complexes, calcul sur GPU, mais beaucoup d'espace disque temporaire."),
+     "Placez les marqueurs <b>[ Début</b> / <b>Fin ]</b> : l'analyse et le rendu portent sur la découpe. Les "
+     "profils IA écrivent des images temporaires (estimation affichée) : gardez de l'espace disque libre. "
+     "Outils IA : <code>scripts\\get_ai_tools.ps1</code>."),
 ])
 
 _ROWS = [
@@ -79,7 +82,7 @@ _ROWS = [
     ("Option A — OCR batterie", "+5 à 15 ms*", "Modérée", "Entraînement intérieur"),
     ("Option B — Mode Race", "+5 à 15 ms*", "Modérée", "Entraînement intérieur"),
     ("Enregistrement DVR", "0 ms (thread dédié)", "Faible à moyenne (x264) / ~0 (GPU)", "Disque : débit choisi"),
-    ("Génération de frames (post-vol)", "0 ms en vol (différé)", "Très forte pendant le rendu", "Après le vol"),
+    ("Studio Pro (analyse + RIFE / Real-ESRGAN)", "0 ms en vol (différé)", "Forte : GPU (IA) + CPU (x264 slow)", "Après le vol"),
 ]
 
 

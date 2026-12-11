@@ -84,14 +84,6 @@ def enhance_luma(frame: np.ndarray, clahe: cv2.CLAHE | None, sharpen_amount: flo
     return cv2.cvtColor(cv2.merge((luma, cr, cb)), cv2.COLOR_YCrCb2BGR)
 
 
-def adaptive_sharpen(frame: np.ndarray, amount: float) -> np.ndarray:
-    return frame if amount <= 0 else enhance_luma(frame, None, amount)
-
-
-def apply_clahe(frame: np.ndarray, clahe: cv2.CLAHE) -> np.ndarray:
-    return enhance_luma(frame, clahe, 0.0)
-
-
 class FrameProcessor:
     """Chaîne de filtres live. Sans filtre actif, l'image est renvoyée telle quelle (0 copie)."""
 

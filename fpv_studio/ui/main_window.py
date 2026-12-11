@@ -30,6 +30,7 @@ from .guide_panel import GuidePanel
 from .live.live_page import LivePage
 from .settings_hub import SettingsHub
 from .studio.studio_page import StudioPage
+from .widgets.video_view import Mode
 
 log = logging.getLogger(__name__)
 
@@ -109,7 +110,7 @@ class MainWindow(QMainWindow):
     def _install_shortcuts(self) -> None:
         bindings = {
             "F11": self.toggle_fullscreen,
-            "Escape": lambda: self.set_fullscreen(False),
+            "Escape": self._on_escape,
             "R": self._controller.toggle_recording,
             "F1": self.guide.toggle,
         }
@@ -152,6 +153,10 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, text)
 
     # ------------------------------------------------------------------ plein écran
+    def _on_escape(self) -> None:
+        self.live_page.video.set_mode(Mode.NONE)  # annule une sélection de zone / couleur en cours
+        self.set_fullscreen(False)
+
     def toggle_fullscreen(self) -> None:
         self.set_fullscreen(not self.isFullScreen())
 

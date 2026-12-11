@@ -184,7 +184,7 @@ class Recorder(QObject):
                         stream.kill()
                     session.thread.join(timeout=5)
             codes = [stream.close() for stream in session.streams]
-            failed = [s for s, code in zip(session.streams, codes) if code not in (0, 255)]
+            failed = [s for s, code in zip(session.streams, codes, strict=True) if code not in (0, 255)]
             if failed:
                 self.error.emit(f"FFmpeg a signalé une erreur à la finalisation :\n{failed[0].error_tail}")
             self.finalized.emit(session.streams[0].spec.output if session.streams else "")

@@ -106,12 +106,6 @@ class PlayerWorker(QThread):
     def open(self, request: OpenRequest) -> None:
         self._commands.put(("open", request))
 
-    def play(self) -> None:
-        self._commands.put(("play",))
-
-    def pause(self) -> None:
-        self._commands.put(("pause",))
-
     def toggle(self) -> None:
         self._commands.put(("toggle",))
 
@@ -144,9 +138,8 @@ class PlayerWorker(QThread):
             return False
         if name == "open":
             self._open(command[1])
-        elif name in ("play", "pause", "toggle") and self._a:
-            playing = {"play": True, "pause": False, "toggle": not self._playing}[name]
-            self._set_playing(playing)
+        elif name == "toggle" and self._a:
+            self._set_playing(not self._playing)
         elif name == "seek" and self._a:
             self._seek(command[1])
         return True

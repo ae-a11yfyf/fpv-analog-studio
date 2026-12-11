@@ -18,7 +18,7 @@ VIDEO_INPUT = ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "720x576", "-framera
 VIDEO_OUTPUT = ["-map", "0:v:0", "-vf", "setsar=16/15", "-c:v", "libx264", "-preset", "veryfast",
                 "-b:v", "8000k", "-maxrate", "12000k", "-bufsize", "16000k", "-g", "100", "-pix_fmt", "yuv420p"]
 AUDIO_OUTPUT = ["-map", "1:a:0", "-c:a", "aac", "-b:a", "160k", "-af", "aresample=async=1", "-shortest"]
-MP4_FLAGS = ["-movflags", "+frag_keyframe+empty_moov+default_base_moof"]
+MP4_FLAGS = ["-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-flush_packets", "1"]
 
 
 def _spec(**changes) -> RecordSpec:

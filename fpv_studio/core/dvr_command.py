@@ -65,5 +65,7 @@ def build_record_command(spec: RecordSpec) -> list[str]:
     if spec.container == "mp4":
         # MP4 fragmenté : le fichier reste lisible même si l'application est coupée net.
         cmd += ["-movflags", "+frag_keyframe+empty_moov+default_base_moof"]
+    # Écriture disque à chaque paquet : taille affichée en temps réel et rien de perdu en cas de coupure.
+    cmd += ["-flush_packets", "1"]
     cmd.append(spec.output)
     return cmd

@@ -1,14 +1,15 @@
-"""Module 3 — Studio Post-Vol : galerie, lecteur + découpe, comparateur, rendu FFmpeg."""
+"""Module 3 — Studio Post-Vol : galerie, lecteur + découpe, comparateur, analyse auto + rendu Pro."""
 
 from __future__ import annotations
 
 import logging
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
 
 import cv2
-from PyQt6.QtCore import QThread, Qt
+from PyQt6.QtCore import Qt, QThread
 from PyQt6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -22,13 +23,20 @@ from PyQt6.QtWidgets import (
 
 from ...core.aspect import hd_size
 from ...core.ffmpeg_locator import FfmpegInfo
-from ...core.ffmpeg_pipeline import RenderOptions, build_render_plan, default_output_name
+from ...core.ffmpeg_pipeline import (
+    build_render_plan,
+    default_output_name,
+    estimate_temp_bytes,
+)
 from ...core.media_probe import MediaInfo, probe_media
-from ...paths import default_videos_dir, user_data_dir
+from ...core.restoration_plan import plan_restoration
+from ...core.video_analysis import VideoAnalysis
+from ...paths import default_videos_dir, render_temp_dir
+from ...qt_threads import stop_or_retire
+from ...studio.ai_tools import detect_ai_tools
+from ...studio.analysis_job import AnalysisJob
 from ...studio.player_worker import OpenRequest, PlayerWorker, TimeMapping
 from ...studio.render_job import RenderJob
-from ...studio.rife import RifeInstall, find_rife
-from ...qt_threads import stop_or_retire
 from ..settings_hub import SettingsHub
 from ..widgets.compare_view import CompareView
 from ..widgets.timeline import Timeline
@@ -43,8 +51,14 @@ class StudioPage(QWidget):
         super().__init__()
         self._hub = hub
         self._ffmpeg: FfmpegInfo | None = None
-        self._rife: RifeInstall | None = find_rife()
+        self._tools = detect_ai_tools()
         self._media: MediaInfo | None = None
+        self._analysis: VideoAnalysis | None = None
+        self._analysis_key: tuple | None = None
+        self._analysis_job: AnalysisJob | None = None
+        self._pending_output: str | None = None
+        self._render_source: str | None = None
+        self._reset_timeline = False
         self._rendered: str | None = None
         self._mapping = TimeMapping()
         self._job: RenderJob | None = None
@@ -72,6 +86,8 @@ class StudioPage(QWidget):
         self.render_panel = RenderPanel()
         self.render_panel.render_requested.connect(self._start_render)
         self.render_panel.cancel_requested.connect(self._cancel_render)
+        self.render_panel.analyze_requested.connect(lambda: self._start_analysis(None))
+        self.render_panel.settings_changed.connect(self._refresh_plan_view)
         scroll.setWidget(self.render_panel)
         root.addWidget(scroll)
         self.gallery.refresh()
@@ -83,7 +99,7 @@ class StudioPage(QWidget):
         center.addWidget(self.view, 1)
         self.timeline = Timeline()
         self.timeline.seek_requested.connect(self._player.seek)
-        self.timeline.range_changed.connect(lambda *_: self._update_output_label())
+        self.timeline.range_changed.connect(lambda *_: self._refresh_plan_view())
         center.addWidget(self.timeline)
         controls = QHBoxLayout()
         self.play_button = QPushButton("▶")
@@ -116,7 +132,7 @@ class StudioPage(QWidget):
     # ------------------------------------------------------------------ dépendances
     def set_ffmpeg(self, ffmpeg: FfmpegInfo | None) -> None:
         self._ffmpeg = ffmpeg
-        self.render_panel.set_capabilities(ffmpeg, self._rife)
+        self.render_panel.set_capabilities(ffmpeg, self._tools)
 
     def on_recording_finalized(self, path: str) -> None:
         self.gallery.refresh()
@@ -127,14 +143,19 @@ class StudioPage(QWidget):
         self._rendered = None
         self.compare_button.setChecked(False)
         self.compare_button.setEnabled(False)
+        self._analysis = self._analysis_key = None
+        self._pending_output = None  # un rendu en attente portait sur la vidéo précédente
+        self._reset_timeline = True  # seule l'ouverture d'une NOUVELLE vidéo réinitialise la découpe
         self._player.open(OpenRequest(path))
-        self._update_output_label()
+        self._refresh_plan_view()
 
     def _on_opened(self, duration: float, _fps: float) -> None:
+        if not self._reset_timeline:
+            return  # simple réouverture (comparateur activé / désactivé) : la découpe est conservée
+        self._reset_timeline = False
         if self._media and self._media.duration_s > 0:
             duration = self._media.duration_s
-        if not self._rendered:
-            self.timeline.set_duration(duration)
+        self.timeline.set_duration(duration)
 
     def _on_frame_ready(self) -> None:
         latest = self._player.take_latest()
@@ -153,50 +174,126 @@ class StudioPage(QWidget):
         rendered = self._rendered if enabled else None
         self._player.open(OpenRequest(self._media.path, rendered, self._mapping if rendered else TimeMapping()))
 
-    # ------------------------------------------------------------------ rendu
-    def _current_options(self) -> RenderOptions:
+    # ------------------------------------------------------------------ analyse auto-adaptative
+    def _trim_range(self) -> tuple[float, float | None]:
         trim_in, trim_out = self.timeline.trim
         end = trim_out if self._media and trim_out < self._media.duration_s - 0.05 else None
-        return self.render_panel.options(trim_in, end)
+        return trim_in, end
 
-    def _update_output_label(self) -> None:
-        if self._media:
-            self.render_panel.set_output(default_output_name(self._media.path, self._current_options()))
+    def _current_key(self) -> tuple | None:
+        return (self._media.path, *self._trim_range()) if self._media else None
 
+    def _start_analysis(self, then_render_to: str | None) -> None:
+        if self._media is None or (self._analysis_job and self._analysis_job.isRunning()):
+            return
+        start, end = self._trim_range()
+        self._pending_output = then_render_to
+        self.render_panel.set_diagnosis("🔍 Analyse en cours (entrelacement, bruit, exposition, couleur, mouvement)…")
+        self.render_panel.set_running(True)
+        self._analysis_job = AnalysisJob(self._ffmpeg.ffmpeg if self._ffmpeg else None, self._media.path, start,
+                                         end if end is not None else self._media.duration_s)
+        key = self._current_key()
+        self._analysis_job.succeeded.connect(lambda analysis: self._on_analysis_done(analysis, key))
+        self._analysis_job.failed.connect(self._on_analysis_failed)
+        self._analysis_job.start(QThread.Priority.LowPriority)
+
+    def _on_analysis_done(self, analysis: VideoAnalysis, key: tuple | None) -> None:
+        self._analysis, self._analysis_key = analysis, key
+        self.render_panel.set_running(False)
+        self._refresh_plan_view()
+        output, self._pending_output = self._pending_output, None
+        if output and key == self._current_key():
+            self._launch_render(output)
+        elif output:  # vidéo ou découpe changée pendant l'analyse : on ne rend pas avec un mauvais diagnostic
+            self.render_panel.set_status("Rendu non lancé : la vidéo ou la découpe a changé pendant l'analyse.")
+
+    def _on_analysis_failed(self, message: str) -> None:
+        self._pending_output = None
+        self.render_panel.set_running(False)
+        self.render_panel.set_diagnosis(f"✖ {message}")
+
+    def _analysis_is_current(self) -> bool:
+        return self._analysis is not None and self._analysis_key == self._current_key()
+
+    def _refresh_plan_view(self) -> None:
+        if self._media is None:
+            return
+        settings = self.render_panel.pro_settings()
+        self.render_panel.set_output(default_output_name(self._media.path, settings))
+        opts = self.render_panel.render_options(*self._trim_range())
+        free = shutil.disk_usage(render_temp_dir()).free
+        self.render_panel.set_disk_estimate(estimate_temp_bytes(self._media, opts, settings, self._tools), free)
+        if self._analysis_is_current():
+            plan = plan_restoration(self._analysis, settings, self._tools.has_sr, self._tools.has_rife)
+            self.render_panel.set_diagnosis(plan.notes)
+        elif self._analysis is not None:
+            self.render_panel.set_diagnosis("Découpe modifiée : l'analyse sera relancée au rendu (ou cliquez Analyser).")
+
+    # ------------------------------------------------------------------ rendu
     def _start_render(self) -> None:
-        if self._job is not None and self._job.isRunning():
-            return  # un seul rendu à la fois (le précédent nettoie peut-être encore ses fichiers)
+        if (self._job is not None and self._job.isRunning()) or (self._analysis_job and self._analysis_job.isRunning()):
+            return  # un seul traitement à la fois
         if not (self._ffmpeg and self._media):
             QMessageBox.information(self, "Studio", "Sélectionnez d'abord une vidéo (et vérifiez FFmpeg).")
             return
-        opts = self._current_options()
-        suggested = default_output_name(self._media.path, opts)
+        settings = self.render_panel.pro_settings()
+        suggested = default_output_name(self._media.path, settings)
         output, _ = QFileDialog.getSaveFileName(self, "Enregistrer le rendu", suggested, "Vidéo MP4 (*.mp4)")
         if not output:
             return
-        work_dir = str(user_data_dir() / "render_tmp" / uuid.uuid4().hex[:10])
+        if self._analysis_is_current():
+            self._launch_render(output)
+        else:
+            self._start_analysis(then_render_to=output)
+
+    def _launch_render(self, output: str) -> None:
+        if not (self._ffmpeg and self._media and self._analysis_is_current()):
+            return
+        settings = self.render_panel.pro_settings()
+        opts = self.render_panel.render_options(*self._trim_range())
+        needed = estimate_temp_bytes(self._media, opts, settings, self._tools)
+        if needed > shutil.disk_usage(render_temp_dir()).free:
+            QMessageBox.warning(self, "Studio", f"Espace disque insuffisant pour les images temporaires "
+                                                f"(~{needed / 1e9:.1f} Go). Réduisez la découpe ou la cadence.")
+            return
+        plan = plan_restoration(self._analysis, settings, self._tools.has_sr, self._tools.has_rife)
+        work_dir = str(render_temp_dir() / uuid.uuid4().hex[:10])
+        partial = str(Path(output).with_name(f"{Path(output).stem}.partiel{Path(output).suffix}"))
         try:
-            plan = build_render_plan(self._ffmpeg.ffmpeg, self._media, output, opts, work_dir,
-                                     self._rife.exe if self._rife else None, self._rife.model_dir if self._rife else None)
+            render = build_render_plan(self._ffmpeg.ffmpeg, self._media, partial, opts, plan, settings, work_dir,
+                                       self._tools)
         except ValueError as exc:
             QMessageBox.warning(self, "Studio", str(exc))
             return
-        self._mapping = TimeMapping(opts.trim_start, 2.0 if opts.slowmo else 1.0)
-        self._job = RenderJob(plan)
+        self._mapping = TimeMapping(opts.trim_start, 2.0 if settings.slowmo and render.uses_rife else 1.0)
+        self.compare_button.setChecked(False)  # libère un éventuel ancien rendu ouvert (même nom de fichier)
+        self.compare_button.setEnabled(False)
+        self._rendered = None
+        self._render_source = self._media.path
+        self._job = RenderJob(render, final_output=output)
         self._job.progress.connect(self.render_panel.set_progress)
         self._job.log_line.connect(self.render_panel.append_log)
         self._job.succeeded.connect(self._on_render_done)
         self._job.failed.connect(self._on_render_failed)
         self._job.finished.connect(lambda: self.render_panel.set_running(False))
         self.render_panel.set_running(True)
+        for note in plan.notes:
+            self.render_panel.append_log(f"• {note}")
         self._job.start(QThread.Priority.LowPriority)
 
     def _cancel_render(self) -> None:
+        if self._analysis_job and self._analysis_job.isRunning():
+            self._pending_output = None  # l'analyse se termine, mais le rendu ne sera pas lancé
+            self.render_panel.set_status("Rendu annulé (l'analyse en cours sera conservée).")
         if self._job:
             self._job.cancel()
 
     def _on_render_done(self, output: str) -> None:
         self.render_panel.set_status(f"✔ Rendu terminé : {Path(output).name}")
+        self.gallery.refresh()
+        if self._media is None or self._media.path != self._render_source:
+            return  # une autre vidéo est ouverte : pas de comparaison avec la mauvaise source
+        self.gallery.select(self._media.path, notify=False)
         self._rendered = output
         self.compare_button.setEnabled(True)
         self.compare_button.setChecked(True)
@@ -204,7 +301,7 @@ class StudioPage(QWidget):
     def _on_render_failed(self, message: str) -> None:
         self.render_panel.set_status("✖ Rendu interrompu")
         if message != "Rendu annulé.":
-            QMessageBox.warning(self, "Rendu FFmpeg", message)
+            QMessageBox.warning(self, "Rendu", message)
 
     # ------------------------------------------------------------------ capture PNG
     def _export_png(self) -> None:
@@ -229,5 +326,7 @@ class StudioPage(QWidget):
         if self._job:
             self._job.cancel()
             stop_or_retire(self._job, 10000)
+        if self._analysis_job:
+            stop_or_retire(self._analysis_job, 10000)
         self._player.shutdown()
         self.gallery.shutdown()

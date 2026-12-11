@@ -43,6 +43,25 @@ def user_data_dir() -> Path:
     return path
 
 
+def render_temp_dir() -> Path:
+    """Images temporaires du Studio : stockage LOCAL (jamais dans le profil itinérant)."""
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())
+    path = Path(base) / APP_SLUG / "render_tmp"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def purge_render_temp() -> int:
+    """Au démarrage : supprime les images laissées par un rendu interrompu (crash, coupure)."""
+    import shutil
+
+    removed = 0
+    for leftover in render_temp_dir().iterdir():
+        shutil.rmtree(leftover, ignore_errors=True)
+        removed += 1
+    return removed
+
+
 def default_videos_dir() -> Path:
     path = Path.home() / "Videos" / APP_NAME
     path.mkdir(parents=True, exist_ok=True)

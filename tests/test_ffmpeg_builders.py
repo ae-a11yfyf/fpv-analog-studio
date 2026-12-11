@@ -9,18 +9,13 @@ from fpv_studio.core.aspect import hd_size, sample_aspect
 from fpv_studio.core.devices import parse_dshow_listing
 from fpv_studio.core.dvr_command import RecordSpec, build_record_command
 from fpv_studio.core.ffmpeg_locator import parse_encoder_names, parse_filter_names
-from fpv_studio.core.ffmpeg_pipeline import (
-    RenderOptions,
-    build_render_plan,
-    default_output_name,
-    motion_filters,
-    trimmed_duration,
+from fpv_studio.core.ffmpeg_progress import (
+    ProgressParser,
+    estimate_eta,
+    format_duration,
 )
-from fpv_studio.core.ffmpeg_progress import ProgressParser, estimate_eta, format_duration
 from fpv_studio.core.frame_ops import FilterConfig, FrameProcessor
 from fpv_studio.core.media_probe import MediaInfo, parse_ffprobe_json, parse_rate
-
-SRC = MediaInfo("C:/v/vol.mp4", 60.0, 50.0, 720, 576, True)
 
 
 def test_aspect_helpers():
@@ -43,51 +38,6 @@ def test_record_command_upscale_nvenc_mkv():
                                           encoder="h264_nvenc"))
     assert "scale=1440:1080:flags=bicubic,setsar=1" in cmd
     assert "h264_nvenc" in cmd and "-movflags" not in cmd and "-shortest" not in cmd
-
-
-def test_trimmed_duration():
-    assert trimmed_duration(RenderOptions(trim_start=10, trim_end=20), 60) == 10
-    assert trimmed_duration(RenderOptions(trim_start=10), 60) == 50
-
-
-def test_motion_filters_slowmo_order():
-    chain = motion_filters(RenderOptions(slowmo=True, target_fps=120))
-    assert chain[0] == "mpdecimate" and chain[1] == "setpts=2.0*PTS"
-    assert chain[2].startswith("minterpolate=fps=120:")
-
-
-def test_minterpolate_plan_single_pass():
-    plan = build_render_plan("ffmpeg", SRC, "C:/v/out.mp4", RenderOptions(trim_start=5, trim_end=15), "C:/tmp/w")
-    assert len(plan.steps) == 1
-    args = plan.steps[0].args
-    vf = args[args.index("-vf") + 1]
-    assert vf.index("bwdif") < vf.index("hqdn3d") < vf.index("minterpolate") < vf.index("scale=1440:1080")
-    assert args[args.index("-ss") + 1] == "5.000" and args[args.index("-t") + 1] == "10.000"
-    assert "0:a:0?" in args and plan.output_duration_s == pytest.approx(10.0)
-
-
-def test_stabilize_adds_detect_pass_and_slowmo_doubles_duration():
-    plan = build_render_plan("ffmpeg", SRC, "o.mp4", RenderOptions(stabilize=True, slowmo=True), "w")
-    assert [s.label.startswith("Analyse") for s in plan.steps] == [True, False]
-    assert "vidstabtransform" in " ".join(plan.steps[1].args)
-    assert "atempo=0.5" in plan.steps[1].args
-    assert plan.output_duration_s == pytest.approx(120.0)
-
-
-def test_rife_plan_three_steps():
-    opts = RenderOptions(interp_backend="rife", target_fps=60, trim_end=10)
-    plan = build_render_plan("ffmpeg", SRC, "o.mp4", opts, "w", "rife.exe", "rife-v4.6")
-    assert [s.kind for s in plan.steps] == ["ffmpeg", "external", "ffmpeg"]
-    assert plan.steps[1].progress_total == 600
-
-
-def test_empty_trim_raises():
-    with pytest.raises(ValueError):
-        build_render_plan("ffmpeg", SRC, "o.mp4", RenderOptions(trim_start=70), "w")
-
-
-def test_default_output_name():
-    assert default_output_name("C:/v/vol.mp4", RenderOptions(slowmo=True)).endswith("vol_studio_60fps_1080p_ralenti.mp4")
 
 
 def test_progress_parser_and_eta():

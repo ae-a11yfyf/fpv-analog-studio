@@ -17,8 +17,13 @@ import numpy as np
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from ..core.frame_ops import FilterConfig, FrameProcessor
+from ..core.signal_detector import (
+    SignalState,
+    SignalTracker,
+    classify_signal,
+    measure_signal,
+)
 from ..qt_threads import stop_or_retire
-from ..core.signal_detector import SignalState, SignalTracker, classify_signal, measure_signal
 from .sources import open_source
 
 log = logging.getLogger(__name__)
@@ -45,7 +50,6 @@ class CaptureStats:
     height: int
     state: SignalState
     noise: float
-    stable_signal: bool
 
 
 Consumer = Callable[[FramePacket], None]
@@ -165,7 +169,7 @@ class CaptureWorker(QThread):
             if now - last_stats >= STATS_PERIOD_S:
                 height, width = frame.shape[:2]
                 self.stats_ready.emit(CaptureStats(frames / (now - last_stats), proc_total / frames * 1000,
-                                                   width, height, state, metrics.noise, stable))
+                                                   width, height, state, metrics.noise))
                 frames, proc_total, last_stats = 0, 0.0, now
 
     def _dispatch(self, packet: FramePacket) -> None:

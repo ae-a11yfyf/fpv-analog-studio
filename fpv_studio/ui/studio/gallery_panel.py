@@ -7,12 +7,19 @@ from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QImage, QPixmap
-from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QListView, QListWidget, QListWidgetItem, QPushButton
+from PyQt6.QtWidgets import (
+    QFileDialog,
+    QHBoxLayout,
+    QListView,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+)
 
 from ...core.ffmpeg_progress import format_duration
 from ...paths import VIDEO_EXTENSIONS, default_videos_dir
-from ...studio.thumbnails import ThumbnailLoader
 from ...qt_threads import stop_or_retire
+from ...studio.thumbnails import ThumbnailLoader
 from ..settings_hub import SettingsHub
 from ..widgets.card import Card
 
@@ -58,7 +65,8 @@ class GalleryPanel(Card):
 
     def refresh(self, select: str | None = None) -> None:
         folder = self._record_dir()
-        found = sorted((p for p in folder.glob("*") if p.suffix.lower() in VIDEO_EXTENSIONS),
+        found = sorted((p for p in folder.glob("*") if p.suffix.lower() in VIDEO_EXTENSIONS
+                        and not p.stem.endswith(".partiel")),  # rendu en cours d'écriture
                        key=lambda p: p.stat().st_mtime, reverse=True) if folder.exists() else []
         imported = [Path(p) for p in self._hub.settings.studio.imported_files if Path(p).exists()]
         paths = list(dict.fromkeys(str(p) for p in (*found, *imported)))
@@ -74,10 +82,13 @@ class GalleryPanel(Card):
         if select:
             self.select(select)
 
-    def select(self, path: str) -> None:
+    def select(self, path: str, notify: bool = True) -> None:
+        """notify=False : surligne la vidéo sans la recharger (conserve analyse et découpe)."""
         for row in range(self.list.count()):
             if self.list.item(row).data(PATH_ROLE) == path:
+                self.list.blockSignals(not notify)
                 self.list.setCurrentRow(row)
+                self.list.blockSignals(False)
                 return
 
     def _load_thumbnails(self, paths: tuple[str, ...]) -> None:

@@ -4,7 +4,7 @@ Ordre de recherche :
 1. chemin choisi par l'utilisateur dans l'application ;
 2. `tools/ffmpeg/bin/ffmpeg.exe` à côté de l'exe (installé par scripts/get_ffmpeg.ps1) ;
 3. `ffmpeg` présent dans le PATH (winget install Gyan.FFmpeg, choco, scoop…) ;
-4. binaire embarqué par le paquet `imageio-ffmpeg` (secours, sans vidstab).
+4. binaire embarqué par le paquet `imageio-ffmpeg` (secours).
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ from .proc import run_hidden
 
 log = logging.getLogger(__name__)
 
-STUDIO_FILTERS = ("minterpolate", "hqdn3d", "nlmeans", "unsharp", "bwdif", "vidstabdetect", "mpdecimate")
+# Filtres indispensables au Studio Pro : un FFmpeg incomplet est signalé avant le rendu.
+STUDIO_FILTERS = ("idet", "bwdif", "hqdn3d", "maskedmerge", "lutyuv", "colorchannelmixer", "colorlevels", "curves",
+                  "vibrance", "cas", "scdet", "metadata", "blend")
 HW_ENCODERS = ("h264_nvenc", "hevc_nvenc", "h264_qsv", "h264_amf")
 
 
@@ -42,6 +44,10 @@ class FfmpegInfo:
 
     def has_filter(self, name: str) -> bool:
         return name in self.filters
+
+    @property
+    def missing_studio_filters(self) -> tuple[str, ...]:
+        return tuple(name for name in STUDIO_FILTERS if not self.has_filter(name))
 
     def has_encoder(self, name: str) -> bool:
         return name in self.encoders

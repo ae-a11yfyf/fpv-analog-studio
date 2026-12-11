@@ -37,7 +37,6 @@ class HudState:
     voltage: str = ""
     voltage_level: str = "ok"  # ok | warn | crit
     lap_current: str = ""
-    lap_last: str = ""
     lap_best: str = ""
 
 
@@ -89,10 +88,6 @@ class VideoView(QWidget):
 
     def set_hud(self, hud: HudState) -> None:
         self._hud = hud
-
-    def set_placeholder(self, text: str) -> None:
-        self._placeholder = text
-        self.update()
 
     def set_mode(self, mode: Mode) -> None:
         self._mode = mode
